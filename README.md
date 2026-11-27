@@ -7,20 +7,20 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![JUnit5](https://img.shields.io/badge/JUnit%205-Mockito-25A162?style=for-the-badge&logo=junit5&logoColor=white)
 
-An enterprise-grade **RESTful API and automated market intelligence engine** for Trading Card Games (Yu-Gi-Oh!), integrated with the **CardTrader Marketplace API v2**. 
+A resilient, production-oriented **RESTful API and automated market intelligence engine** for Trading Card Games (Yu-Gi-Oh!), integrated with the **CardTrader Marketplace API v2**.
 
-This project evolved from legacy CLI Python/CSV automation scripts into a resilient, scalable **Java 21 + Spring Boot** backend service backed by **PostgreSQL**, featuring automated price harvesting, smart listing filtration, moving-average analytics (7-day and 30-day windows), and market volatility alerts.
+This project evolved from legacy CLI Python/CSV automation scripts into a scalable **Java 21 + Spring Boot** backend service backed by **PostgreSQL**, featuring automated price harvesting, smart listing filtration, moving-average analytics (7-day and 30-day windows), and market volatility alerts.
 
 ---
 
 ## ✨ Key Engineering Highlights
 
-* **Financial Precision (`BigDecimal`):** All monetary conversions (cents to currency) and percentage variation formulas strictly use `BigDecimal` with `RoundingMode.HALF_UP`, preventing IEEE 754 floating-point inaccuracies.
-* **Smart Marketplace Filtering Engine:** Automatically filters raw external marketplace payloads using Java Streams to isolate **English (`EN`)** and **Near Mint (`NM`)** listings while actively rejecting played/poor conditions and extracting `1st Edition` metadata.
-* **Self-Healing Domain Metadata:** Watched cards registered only by `blueprintId` and `cardName` are automatically enriched with official `rarity` and `expansionName` attributes upon the first successful synchronization.
-* **Database-Driven Moving Averages:** Historical analytics (`START`, `PREV`, `TODAY`, `7d AVG`, `30d AVG`) are computed using indexed PostgreSQL queries (`idx_price_snapshots_card_fetched`) rather than loading full history into application memory.
-* **Schema Version Control:** Managed via **Flyway** (`V1` schema creation & composite indexes, `V2` initial 25-card watchlist seeding) paired with Hibernate `ddl-auto: validate` and `open-in-view: false`.
-* **RFC 7807 Error Handling:** Centralized `@RestControllerAdvice` returning standardized `ProblemDetail` payloads for `404 Not Found`, `409 Conflict`, and `400 Bad Request` validation errors.
+- **Financial Precision (`BigDecimal`):** All monetary conversions (cents to currency) and percentage variation formulas strictly use `BigDecimal` with `RoundingMode.HALF_UP`, preventing IEEE 754 floating-point inaccuracies.
+- **Smart Marketplace Filtering Engine:** Automatically filters raw external marketplace payloads using Java Streams to isolate **English (`EN`)** and **Near Mint (`NM`)** listings while actively rejecting played/poor conditions and extracting `1st Edition` metadata.
+- **Self-Healing Domain Metadata:** Watched cards registered only by `blueprintId` and `cardName` are automatically enriched with official `rarity` and `expansionName` attributes upon the first successful synchronization.
+- **Database-Driven Moving Averages:** Historical analytics (`START`, `PREV`, `TODAY`, `7d AVG`, `30d AVG`) are computed using indexed PostgreSQL queries (`idx_price_snapshots_card_fetched`) rather than loading full history into application memory.
+- **Schema Version Control:** Managed via **Flyway** (`V1` schema creation & composite indexes, `V2` initial 25-card watchlist seeding) paired with Hibernate `ddl-auto: validate` and `open-in-view: false`.
+- **RFC 7807 Error Handling:** Centralized `@RestControllerAdvice` returning standardized `ProblemDetail` payloads for `404 Not Found`, `409 Conflict`, and `400 Bad Request` validation errors.
 
 ---
 
@@ -71,9 +71,9 @@ erDiagram
 ## 🚀 Getting Started
 
 ### Prerequisites
-* **JDK 21**
-* **Docker & Docker Compose**
-* A valid **CardTrader API v2 JWT Bearer Token**
+- **JDK 21**
+- **Docker & Docker Compose**
+- A valid **CardTrader API v2 JWT Bearer Token**
 
 ### 1. Clone the Repository & Configure Environment
 ```bash
@@ -98,13 +98,26 @@ docker compose up -d
 ### 3. Run the Application
 Flyway will automatically execute `V1__create_initial_schema.sql` and seed the initial 25 Yu-Gi-Oh! cards via `V2__seed_initial_watchlist.sql`:
 ```bash
+# Linux/macOS
 ./mvnw spring-boot:run
+
+# Windows (PowerShell)
+.\mvnw.cmd spring-boot:run
 ```
 The server will start on **`http://localhost:8081`**.
 
-### 4. Run Automated Unit Tests
+### 4. Automated Testing Strategy
+Unit tests isolate the **Service Layer** using **JUnit 5** and **Mockito** (mocking repositories and the `RestClient` integration layer) to validate:
+- External marketplace payload filtering (`EN`, `Near Mint`, and `1st Edition` extraction).
+- Financial calculations and percentage variation edge cases using `BigDecimal`.
+- Business rules and domain exceptions (`404 Not Found`, `409 Conflict`).
+
 ```bash
+# Linux/macOS
 ./mvnw test
+
+# Windows (PowerShell)
+.\mvnw.cmd test
 ```
 
 ---
@@ -119,6 +132,14 @@ The server will start on **`http://localhost:8081`**.
 | `POST` | `/api/v1/cards` | Registers a new card (`blueprintId`, `cardName`). |
 | `PATCH` | `/api/v1/cards/{id}/active?active=false` | Pauses or resumes price tracking for a card. |
 | `DELETE` | `/api/v1/cards/{id}` | Deletes a card and cascades its snapshots. |
+
+#### Sample Watchlist Registration (`POST /api/v1/cards`)
+```json
+{
+  "blueprintId": 245836,
+  "cardName": "Blue-Eyes White Dragon"
+}
+```
 
 ### 2. Market Synchronization (`/api/v1/sync`)
 | Method | Endpoint | Description |
@@ -153,6 +174,17 @@ The server will start on **`http://localhost:8081`**.
   "validListingsCount": 12,
   "totalSnapshots": 14,
   "lastUpdated": "2026-11-05T19:14:44.843-03:00"
+}
+```
+
+#### Standardized Error Response (`RFC 7807 - ProblemDetail`)
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Card with blueprintId 245836 is already registered in the watchlist.",
+  "instance": "/api/v1/cards"
 }
 ```
 
